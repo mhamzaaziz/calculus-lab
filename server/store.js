@@ -40,9 +40,20 @@ attemptSchema.index({ owner: 1, tokenId: 1 }, { unique: true });
 attemptSchema.index({ owner: 1, createdAt: -1 });
 const Attempt = mongoose.model('Attempt', attemptSchema);
 
+let connectionPromise = null;
+
 async function initialize(uri) {
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 7000 });
-  await Promise.all([User.init(), History.init(), Attempt.init()]);
+  if (mongoose.connection.readyState === 1) return;
+  if (!connectionPromise) {
+    connectionPromise = mongoose
+      .connect(uri, { serverSelectionTimeoutMS: 7000, maxPoolSize: 10 })
+      .then(() => Promise.all([User.init(), History.init(), Attempt.init()]))
+      .catch((error) => {
+        connectionPromise = null;
+        throw error;
+      });
+  }
+  await connectionPromise;
 }
 
 async function record(owner, tokenId, topic, difficulty, correct) {
@@ -98,7 +109,10 @@ async function progress(userId) {
 }
 
 module.exports = {
-  ping: () => mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 2000 }),
+  ping: () => {
+    if (!mongoose.connection.db) throw new Error('Database not connected');
+    return mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 2000 });
+  },
   initialize,
   record,
   history,

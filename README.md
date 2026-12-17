@@ -24,7 +24,7 @@ Open [Calculus Lab](http://localhost:8080). With Node.js 22.12+ installed, you c
 
 ## Run without Docker
 
-Use Node.js 22.12 or a newer supported LTS release, Python 3.13, and a running MongoDB 8 instance on port 27017. Create `server/.env` and `client/.env` from their respective templates. Set a generated `JWT_SECRET` in `server/.env` and adjust `MONGO_URI` for your MongoDB instance.
+Use Node.js 22.12 or a newer supported LTS release, Python 3.13, and a running MongoDB 8 instance (or MongoDB Atlas). Manage all environment variables from the single root `.env` file (`cp .env.example .env`). Set a generated `JWT_SECRET`, set `MONGO_URI`, and set `CLIENT_ORIGIN=http://localhost:5174` when running the native Vite dev server.
 
 Start the three services in separate terminals.
 
@@ -50,7 +50,17 @@ npm ci
 npm run dev
 ```
 
-Open [the development workspace](http://localhost:5174). If you use a different API port locally, update `API_PROXY` in the client environment.
+Open [the development workspace](http://localhost:5174). If you use a different API port locally, update `API_PROXY` in the root `.env` file.
+
+### Deploy to Vercel
+
+The repository includes a root [vercel.json](vercel.json) configured with Vercel Services to deploy the Vite frontend (`client/`), Express API (`server/`), and FastAPI math engine (`math-service/`) in a single project, with `MATH_SERVICE_URL` wired privately via Vercel Service Bindings.
+
+1. Import the `calculus-proj` repository in Vercel (or run `vercel` from the repository root).
+2. Add the required environment variables in **Project Settings -> Environment Variables**:
+   - `JWT_SECRET`: random secret of at least 32 bytes.
+   - `MONGO_URI`: your MongoDB Atlas connection string.
+3. Deploy (`vercel --prod` or push to your connected branch) to receive your live URL. Vercel deployment URLs (`VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_BRANCH_URL`, `VERCEL_URL`), `COOKIE_SECURE`, and `TRUST_PROXY` are configured automatically. Set `CLIENT_ORIGIN` only if you want to restrict or add additional allowed origins.
 
 ### Local network access
 

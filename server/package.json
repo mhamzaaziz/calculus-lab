@@ -2,8 +2,8 @@
   "name": "calculus-lab-server",
   "private": true,
   "scripts": {
-    "start": "node --env-file-if-exists=.env index.js",
-    "dev": "node --watch --env-file-if-exists=.env index.js",
+    "start": "node --env-file-if-exists=../.env index.js",
+    "dev": "node --watch --env-file-if-exists=../.env index.js",
     "test": "jest --runInBand"
   },
   "dependencies": {

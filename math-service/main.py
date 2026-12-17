@@ -1,17 +1,33 @@
+import os
+import signal
+import sys
+import threading
 from multiprocessing import get_all_start_methods, get_context, set_forkserver_preload
 from threading import BoundedSemaphore
 from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from engine import compute, verify
 
-app = FastAPI(title="Calculus Lab math engine")
-slots = BoundedSemaphore(4)
-if "forkserver" in get_all_start_methods():
-    set_forkserver_preload(["engine"])
-    context = get_context("forkserver")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+from engine import compute, verify  # noqa: E402
+
+IS_SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+
+app = FastAPI(title="Calculus Lab math engine", redirect_slashes=False)
+
+if not IS_SERVERLESS:
+    slots = BoundedSemaphore(4)
+    if "forkserver" in get_all_start_methods():
+        set_forkserver_preload(["engine"])
+        context = get_context("forkserver")
+    else:
+        context = get_context("spawn")
 else:
-    context = get_context("spawn")
+    slots = None
+    context = None
 
 
 class Problem(BaseModel):
@@ -32,10 +48,7 @@ class Submission(Problem):
 def worker(pipe, action, data):
     try:
         pipe.send((200, action(data)))
-    except (ValueError, SyntaxError, TypeError, NotImplementedError, ZeroDivisionError):
-        import sys
-
-        error = sys.exception()
+    except (ValueError, SyntaxError, TypeError, NotImplementedError, ZeroDivisionError) as error:
         message = (
             str(error)
             if type(error) is ValueError
@@ -48,7 +61,39 @@ def worker(pipe, action, data):
         pipe.close()
 
 
+def run_serverless(action, data):
+    use_alarm = hasattr(signal, "SIGALRM") and threading.current_thread() is threading.main_thread()
+    previous_handler = None
+
+    def on_timeout(_signum, _frame):
+        raise TimeoutError()
+
+    if use_alarm:
+        previous_handler = signal.signal(signal.SIGALRM, on_timeout)
+        signal.alarm(8)
+
+    try:
+        return action(data)
+    except TimeoutError:
+        raise HTTPException(504, "The computation took too long. Try a simpler expression.")
+    except (ValueError, SyntaxError, TypeError, NotImplementedError, ZeroDivisionError) as error:
+        message = (
+            str(error)
+            if type(error) is ValueError
+            else "Check the expression or try a simpler problem."
+        )
+        raise HTTPException(422, message)
+    except Exception:
+        raise HTTPException(422, "This problem could not be evaluated symbolically.")
+    finally:
+        if use_alarm:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous_handler)
+
+
 def run(action, data):
+    if IS_SERVERLESS:
+        return run_serverless(action, data)
     if not slots.acquire(blocking=False):
         raise HTTPException(503, "The solver is busy. Please retry shortly.")
     try:

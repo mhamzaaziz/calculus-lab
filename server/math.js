@@ -22,15 +22,16 @@ function failure(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-function mathClient(url) {
+function mathClient(url, { timeoutMs = process.env.VERCEL ? 25000 : 8500 } = {}) {
+  const base = url.endsWith('/') ? url : `${url}/`;
   return async (path, body) => {
     let response;
     try {
-      response = await fetch(new URL(path, url), {
+      response = await fetch(new URL(path.replace(/^\/+/, ''), base), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(8500),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       throw error.name === 'TimeoutError'

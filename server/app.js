@@ -18,6 +18,14 @@ function localAlias(req, configured) {
   return isIPv4(ip) && /^(127\.0\.0\.1$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 }
 
+function parseOrigins(origin) {
+  const list = Array.isArray(origin) ? origin : String(origin).split(',');
+  return list
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => new URL(/^https?:\/\//.test(item) ? item : `https://${item}`));
+}
+
 function createApp({
   math,
   origin = 'http://localhost:5174',
@@ -25,20 +33,37 @@ function createApp({
   saveSolve,
   trustProxy = 0,
   readiness,
+  ensureReady,
 }) {
   const app = express();
-  const configured = new URL(origin);
+  const configuredList = parseOrigins(origin);
+  const allowedOrigins = new Set(configuredList.map((entry) => entry.origin));
   app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
   app.use(helmet());
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    if (req.headers.origin && req.headers.origin !== configured.origin && !localAlias(req, configured)) {
+    const requestOrigin = req.headers.origin;
+    if (
+      requestOrigin &&
+      !allowedOrigins.has(requestOrigin) &&
+      !configuredList.some((configured) => localAlias(req, configured))
+    ) {
       return next(failure(403, 'This request origin is not allowed.'));
     }
     next();
   });
-  app.use(cors({ origin: configured.origin, credentials: true }));
+  app.use(
+    cors({
+      origin(requestOrigin, callback) {
+        if (!requestOrigin || allowedOrigins.has(requestOrigin)) {
+          return callback(null, true);
+        }
+        callback(null, false);
+      },
+      credentials: true,
+    }),
+  );
   app.use(express.json({ limit: '12kb' }));
   app.use(cookieParser());
   app.get('/api/health', async (_req, res) => {
@@ -60,6 +85,12 @@ function createApp({
       message: { error: 'Too many requests. Try again in a minute.' },
     }),
   );
+  if (ensureReady) {
+    app.use('/api', async (_req, _res, next) => {
+      await ensureReady();
+      next();
+    });
+  }
   app.post('/api/solve', async (req, res) => {
     const nextProblem = problem.parse(req.body);
     const solution = await math('/solve', nextProblem);

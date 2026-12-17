@@ -1,0 +1,13 @@
+.git
+.env
+.venv
+__pycache__
+.pytest_cache
+.verification
+node_modules
+client/node_modules
+server/node_modules
+client/dist
+client/public/mathlive
+docs
+*.log
