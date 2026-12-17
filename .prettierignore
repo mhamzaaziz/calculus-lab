@@ -1,0 +1,7 @@
+node_modules
+dist
+.verification
+client/public/mathlive
+package-lock.json
+.env
+.venv

@@ -1,0 +1,74 @@
+services:
+  mongodb:
+    restart: unless-stopped
+    image: mongo:8.0
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+  math-service:
+    restart: unless-stopped
+    build: ./math-service
+    init: true
+    mem_limit: 1g
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2)",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+  server:
+    restart: unless-stopped
+    build: ./server
+    init: true
+    environment:
+      PORT: 3000
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:8080}
+      MONGO_URI: mongodb://mongodb:27017/calculus_lab
+      MATH_SERVICE_URL: http://math-service:8000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: 1
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      math-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+  client:
+    restart: unless-stopped
+    build: ./client
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1/api/health']
+      interval: 10s
+      timeout: 4s
+      retries: 6
+    ports:
+      - '${CLIENT_PORT:-8080}:80'
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  mongo-data:
