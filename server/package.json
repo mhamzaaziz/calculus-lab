@@ -4,6 +4,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=../.env index.js",
     "dev": "node --watch --env-file-if-exists=../.env index.js",
+    "seed": "node --env-file-if-exists=../.env seed.js",
     "test": "jest --runInBand"
   },
   "dependencies": {

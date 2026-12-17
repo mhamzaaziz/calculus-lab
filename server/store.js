@@ -8,6 +8,7 @@ const User = mongoose.model(
     {
       email: { type: String, required: true, unique: true },
       passwordHash: { type: String, required: true },
+      role: { type: String, enum: ['student', 'admin'], default: 'student' },
     },
     timestamps,
   ),
@@ -114,6 +115,13 @@ module.exports = {
     return mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 2000 });
   },
   initialize,
+  disconnect: () => mongoose.disconnect(),
+  upsertSeedUser: (email, passwordHash, role) =>
+    User.findOneAndUpdate(
+      { email },
+      { $set: { passwordHash, role } },
+      { upsert: true, new: true },
+    ).lean(),
   record,
   history,
   progress,
